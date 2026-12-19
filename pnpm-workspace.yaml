@@ -3,3 +3,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+overrides:
+  vite: 8.2.6
+  source-map-js: 1.2.4

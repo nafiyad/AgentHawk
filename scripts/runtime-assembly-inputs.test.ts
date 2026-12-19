@@ -285,7 +285,7 @@ describe("six-package input plan", () => {
     const value = input();
     value.coreArchive = archive(
       ownEntries(0, (manifest) => {
-        manifest.dependencies = { semver: "*", zod: "4.4.3" };
+        manifest.dependencies = { semver: "*", zod: "4.6.6" };
       }),
     );
     expect(module.createRuntimeAssemblyPlan(value)).toEqual(rejected);

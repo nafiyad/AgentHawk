@@ -219,7 +219,7 @@ function verifiedFiles(plan, sourceSnapshot, useSnapshot) {
       fail("invalid_plan");
     paths.add(path.toLowerCase());
     bytes += size;
-    if (bytes > 7_000_000) fail("invalid_plan");
+    if (bytes > 7_800_000) fail("invalid_plan");
     files.push({ path, size, sha256: digest, data: Buffer.from(data) });
   }
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

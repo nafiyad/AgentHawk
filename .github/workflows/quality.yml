@@ -52,6 +52,7 @@ jobs:
           --module NodeNext --moduleResolution NodeNext --target ES2023
           --skipLibCheck --types node --typeRoots packages/cli/node_modules/@types
           scripts/fixture-image-base.mjs scripts/fixture-image-base.test.ts
+          scripts/fixture-image-layout.mjs scripts/fixture-image-layout.test.ts
           scripts/fixtures/image-base-metadata.mjs
 
       - name: Strictly check fixed image-layer code and tests

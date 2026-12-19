@@ -216,8 +216,22 @@ construction must revalidate actual files independently. Hash equality does not
 authenticate a publisher, verify uncompressed diff IDs or tar semantics, establish
 current vulnerability status, prepare an image, or permit execution. Registry/CDN
 availability, anonymous rate limits, TLS/DNS and host trust remain external risks.
-Actual fixed-layer hosted verification is required before delivery of this slice;
-no native-support row changes because its byte-verification fixtures pass.
+Actual fixed-layer hosted verification passed before and after PR #66's merge;
+no native-support row changes because byte verification passes.
+
+[ADR 0026](adr/0026-image-construction-boundary.md) limits the first archive step to
+four bounded JSON strings generated from private pinned inputs. Rebuilding
+the configuration excludes inherited startup settings. Even an exact copy
+of these strings conveys no storage, layer verification or launch authority. Daemon loading interprets/extracts image
+content and is not equivalent to storing pinned compressed bytes. Current
+published runner inventories and upstream archive advisories leave the intended
+daemon baseline unreviewed. No exploit in these blobs or exact affected-version
+mapping for the old daemon is asserted. A maintainer decision is required before
+privileged patched-daemon setup in disposable CI; workstation changes and weaker
+containment remain excluded. A directly serialized closed base image would avoid
+Dockerfile triggers and inherited defaults, but still needs independent byte,
+daemon-completion and inspection evidence. Public receipts, client termination,
+HTTP success or an image's existence cannot substitute for those measurements.
 
 The Claude lifecycle candidate implements ADR 0017 receipt-first install and
 settings-first remove. Four exact paths must be ignored/untracked before any

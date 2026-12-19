@@ -377,6 +377,28 @@ describe("contained fixture runtime tree with synthetic input boundary", {
     expect(f.io.mkdir).not.toHaveBeenCalled();
   });
 
+  it.each([0, 1])("checks the aggregate byte boundary plus %i before writing", async (extra) => {
+    const f = await fixture();
+    const files = Array.from({ length: 8 }, (_, index) => {
+      const data = Buffer.alloc(index === 7 ? 800_000 + extra : 1_000_000);
+      const path = `runtime/node_modules/zod/${index}`;
+      return { path, size: data.length, sha256: hash(data), data };
+    });
+    inputs.files.mockReturnValue(files);
+    f.description.fileCount = files.length;
+    f.description.fileBytes = 7_800_000 + extra;
+    f.description.plannedTreeSha256 = hash(
+      JSON.stringify(files.map(({ path, size, sha256 }) => ({ path, size, sha256 }))),
+    );
+    const result = await f.run();
+    if (extra) {
+      rejected(result, "invalid_plan");
+      expect(f.io.mkdir).not.toHaveBeenCalled();
+    } else {
+      expect(result).toMatchObject({ status: "assembled" });
+    }
+  });
+
   it("rejects a forged plan before destination mutation", async () => {
     const f = await fixture();
     rejected(

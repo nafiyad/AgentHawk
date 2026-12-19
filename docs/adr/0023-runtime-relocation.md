@@ -93,7 +93,7 @@ primitive limitations, not in unobserved future containment or host behavior.
    A secretless exact-head hosted Linux job must demonstrate actual relocation;
    no Docker, service, vendor execution, artifact upload, release or publication.
 
-The reader permits at most 1,400 planned package files, 7,000,000 package bytes,
+The reader permits at most 1,400 planned package files, 7,800,000 package bytes (ADR 0026 pin refresh),
 1 MiB per package file, 2,048 expected directories and 262,144 counted traversal /
 read operations per tree. The separately checked assembly record is bounded to
 64 KiB. Reads use at most 64 KiB per request and verify EOF beyond the expected
