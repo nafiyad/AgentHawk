@@ -96,7 +96,7 @@ function expectedFiles(plan) {
       fail("invalid_plan");
     paths.add(path.toLowerCase());
     bytes += size;
-    if (bytes > 7_000_000) fail("invalid_plan");
+    if (bytes > 7_800_000) fail("invalid_plan");
     // Original archive bytes only establish expectations; never provide snapshot bytes.
     files.push({ path, size, sha256: digest });
   }

@@ -9,6 +9,7 @@ export default defineConfig({
         "scripts/fixture-image-download.mjs",
         "scripts/verify-fixture-image-layers.mjs",
         "scripts/fixture-image-base.mjs",
+        "scripts/fixture-image-layout.mjs",
         "scripts/package-policy.mjs",
         "scripts/runtime-assembly-inputs.mjs",
         "scripts/runtime-tree.mjs",

@@ -201,8 +201,8 @@ export function validateReleaseManifest({ manifest, specification, packed = fals
 
   if (specification.name === "@agenthawk/core") {
     assert(
-      manifest.dependencies?.semver === "7.8.5" &&
-        manifest.dependencies?.zod === "4.4.3" &&
+      manifest.dependencies?.semver === "7.8.6" &&
+        manifest.dependencies?.zod === "4.6.6" &&
         Object.keys(manifest.dependencies).length === 2,
       "Core runtime dependencies are inconsistent",
     );
@@ -230,7 +230,7 @@ export function validateReleaseManifest({ manifest, specification, packed = fals
     assert(
       manifest.dependencies?.commander === "15.0.0" &&
         manifest.dependencies?.yaml === "2.9.0" &&
-        manifest.dependencies?.zod === "4.4.3" &&
+        manifest.dependencies?.zod === "4.6.6" &&
         Object.keys(manifest.dependencies).length === 4,
       "CLI runtime dependencies are inconsistent",
     );

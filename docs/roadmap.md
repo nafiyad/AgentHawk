@@ -428,7 +428,7 @@ independent approval and all six checks green before and after merge. Its local
 gate passed 2,914 tests (five existing skips), 94.88% statement / 92.75% branch
 coverage and 100% coverage for the verifier. It verifies small pinned metadata
 only, not the advertised layers or a prepared image.
-The current slice is [ADR 0025](adr/0025-image-layer-verification.md)'s bounded
+PR #66 delivered [ADR 0025](adr/0025-image-layer-verification.md)'s bounded
 eight-layer acquisition and independent stored-byte verification. Research and
 written acceptance criteria precede code: private descriptor authority, a closed
 anonymous Docker transport, sequential exact-size/hash checks, private retained
@@ -437,9 +437,15 @@ Docker/runtime/vendor execution. Exact-head review and actual secretless hosted
 verification are delivery gates, not claims supplied by a JSON receipt.
 Its complete local gate passes 3,137 tests (five existing skips) with 94.87%
 statement / 92.89% branch coverage; the independent working-tree reviewer separately
-passed all 223 focused tests and strict checking. Actual blob verification remains
-a hosted gate; no image preparation or native support is implied.
-Inherited image defaults and Docker inspection representation remain later gates.
+passed all 223 focused tests and strict checking, followed by 278 focused repair
+tests. Reviewed head `e29125e` merged as `e291b15`; all nine checks passed before
+and after merge. Actual hosted verification measured all eight compressed blobs /
+409,613,156 bytes; no image preparation or native support is implied.
+
+[ADR 0026](adr/0026-image-construction-boundary.md) selects archive-only
+preparation. The first slice generates fixed OCI metadata from pinned inputs.
+Declared diff IDs still require independent measurement. Archive writing and
+readback, daemon admission and complete fixture composition remain separate.
 The dependency order remains: contained-image preparation precedes fixed own CLI/core/hook
 smokes that prove checkout/store exclusion. The bounded real-host driver,
 activation matrix and support decision follow separately. Neither assembly nor

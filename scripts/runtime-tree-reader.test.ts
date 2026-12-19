@@ -841,7 +841,7 @@ describe("bounded runtime reread and private snapshot capability", {
         kind === "aggregate-bytes"
           ? Array.from({ length: 8 }, (_, index) => ({
               path: `runtime/node_modules/zod/${index}`,
-              data: Buffer.alloc(1_000_000),
+              data: Buffer.alloc(index === 7 ? 800_001 : 1_000_000),
             }))
           : kind === "directories"
             ? Array.from({ length: 23 }, (_, index) => ({

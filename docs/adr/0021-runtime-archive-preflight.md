@@ -43,6 +43,18 @@ inspection on 2026-09-07. No package code was executed or archive persisted.
 | yaml 2.9.0 | 112,086 | 862,720 | 233 | 685,953 | 35,551 |
 | zod 4.4.3 | 759,588 | 5,140,480 | 718 | 4,558,122 | 160,328 |
 
+The table records the original measurements. The 2026-12-19 audit refresh
+replaces two rows after [semver](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)
+and [Zod](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) advisories.
+The npm registry archives matched their SHA-512 integrity values and passed
+the existing structural verifier. In the same column order the new measurements
+are as follows.
+
+| Package | Compressed bytes | Tar bytes | Regular files | File bytes | Largest file |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| semver 7.8.6 | 33,566 | 162,816 | 54 | 118,657 | 25,669 |
+| zod 4.6.6 | 1,141,937 | 6,828,032 | 840 | 6,148,944 | 177,123 |
+
 All four use regular-file ustar entries with 0644/0755 modes, zero padding and a
 1,024-byte zero terminator. The original archives omit numeric owner metadata as
 all-NUL uid/gid fields. The [node-tar header encoder](https://raw.githubusercontent.com/isaacs/node-tar/main/src/header.ts)

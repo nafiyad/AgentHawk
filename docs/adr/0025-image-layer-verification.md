@@ -2,9 +2,11 @@
 
 ## Status and scope
 
-Implemented 2026-09-13 UTC following the written plan accepted 2026-09-12 UTC
-after primary-source research and independent design review. Working-tree review
-and the full local gate pass; exact-head review and hosted delivery gates remain open. PR #65
+Delivered 2026-09-13 UTC in PR #66 as `e291b15`, independently reviewed head
+`e29125e`, with all nine checks passing before and after merge. Hosted runs
+verified eight layers / 409,613,156 compressed bytes without execution. The written
+plan was accepted 2026-09-12 after primary-source research and independent design
+review. The validation narrative below records the initial gates historically. PR #65
 delivered ADR 0024 as `2edd305`; its reviewed head was `c330bf7` and all six checks
 passed before and after merge. Clean local/remote main, no open PR/issues and
 that exact-main CI were reverified before starting this single slice.
@@ -180,8 +182,8 @@ thresholds remain unchanged. Lint, package typechecks, explicit strict semantic
 checking of the development modules/tests, build, package-content verification,
 CLI smokes, dependency audit and diff checks pass. Public package inventories are
 unchanged: core 38 files / 198,888 bytes, CLI 58 files / 350,819 bytes.
-Actual hosted layer verification and exact-head/pre/post-merge checks remain gates;
-local fixture success does not prove complete acquisition or delivery.
+Actual hosted layer verification and exact-head/pre/post-merge checks subsequently
+passed; local fixture success alone did not prove acquisition or delivery.
 
 Initial PR #66 head `04083bf` passed the actual hosted fixed-layer check: eight
 layers / 409,613,156 compressed bytes, with every construction/execution/support
@@ -193,7 +195,9 @@ production types, runtime code, assertions and bounds unchanged. The complete
 legacy strict command is also included in Quality. Independent repair review
 passed it and all 278 combined storage/image tests. All discovered workflows,
 including retained-artifact/runtime preparation, must pass again on the repaired
-head; the initial layer result alone is not delivery approval.
+head; all nine subsequently passed before merge and again on the exact merge.
+The initial layer result alone was not delivery approval.
 
-Next: separately reviewed image construction and independent inspection, then
-isolated own-runtime smokes, bounded vendor driver, activation and support gates.
+[ADR 0026](0026-image-construction-boundary.md) starts with archive metadata.
+Independent layer measurement, archive verification, daemon admission, isolated
+smokes, vendor activation and support decisions remain separate gates.

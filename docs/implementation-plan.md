@@ -4,7 +4,30 @@ Date: 2026-08-20
 
 ## Current state
 
-### Active slice: bounded fixed image-layer verification (ADR 0025)
+### Active slice: fixed OCI archive metadata (ADR 0026)
+
+The maintainer selected the archive-only path. Generate and test four bounded
+JSON documents from the private metadata match, with no inherited commands or
+tags. See [ADR 0026](adr/0026-image-construction-boundary.md) for acceptance
+criteria and rollback. The next gate is fresh bounded layer measurement before
+archive writing and independent readback. Daemon access remains deferred.
+
+The pre-push audit found twelve advisories. Repair this gate on the same
+branch by refreshing semver, Zod, Vitest and affected transitive pins. Require
+registry integrity equality, fresh inventory checks, no lifecycle scripts during
+installation, an empty audit and hosted relocation. The four pinned external
+trees now total 7,160,922 bytes. Budget 7,800,000 bytes for all six packages
+including the two local builds. Keep the 1,400-file and per-file limits and
+test rejection at one byte over the aggregate cap in both directions.
+
+### Delivered slice: bounded fixed image-layer verification (ADR 0025)
+
+PR #66 delivered as `e291b150cad3f0ed0de1000b1234d32ae187270a`, independently
+approved head `e29125e`, matching source tree `f1222191`. All nine exact-head and
+nine exact-merge checks passed; hosted verification measured all eight layers /
+409,613,156 compressed bytes. Existing authenticated artifact preparation and
+runtime relocation also passed without vendor/runtime execution. The following
+records the historical plan, local results and repaired initial CI blocker.
 
 Clean local/remote main `2edd305`, no open PR/issues and all six exact-main checks
 were reverified 2026-09-12 UTC. Historical unmerged-looking branches belong to
@@ -26,12 +49,12 @@ with five existing platform skips; coverage is 94.87% statements / 92.89% branch
 build, package verification, CLI smokes, dependency audit and diff checks pass.
 Independent working-tree review passed all 223 focused tests and strict checking.
 The final production metadata probe matched both pins without local layer downloads.
-Exact-head review and actual hosted pre/post-merge verification still gate delivery.
+Exact-head review and actual hosted pre/post-merge verification subsequently passed.
 Initial PR #66 layer acquisition passed, but a legacy strict-check incompatibility
 in adversarial storage fixtures blocked merge. The repair isolates only test input
 types and adds the legacy strict command to Quality; production behavior and all
 assertions remain unchanged. Independent repair review passed 278 focused tests.
-All discovered checks must pass on the repaired head before a normal merge.
+All nine discovered checks passed on the repaired head before the normal merge.
 
 ### Delivered slice: fixed image-base metadata preflight (ADR 0024)
 
