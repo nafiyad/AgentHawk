@@ -2,9 +2,39 @@
 
 ## Status
 
-Archive-only work selected under delegated maintenance. The first slice generates
-the four fixed OCI layout documents in memory. Daemon admission remains deferred.
+Archive-only work selected under delegated maintenance. PR #67 delivered
+four fixed OCI layout documents in memory. The next check measures ordered
+diff IDs in the hosted layer verifier. Daemon admission remains deferred.
 No privileged changes, image loading or execution are authorized.
+
+## Measuring the eight declared diff IDs
+
+On the final ADR 0025 reread, copy one compressed layer at a time into private
+memory (at most 211,662,335 bytes each, 409,613,156 bytes total). Require its
+size, SHA-256, EOF, identity and confirmed file close before decoding. Compare
+the SHA-256 of all decoded bytes with the corresponding private configuration
+entry. Require all eight matches and the final storage checks for success.
+No uncompressed output is stored or parsed as tar.
+
+Use 64 KiB input and output chunks, at most 65,536 output events per layer,
+1 GiB decoded per layer and 2 GiB total. These are acceptance ceilings, not
+predictions from the gzip trailer. Retain the 262,144 I/O operation budget,
+20-minute verifier deadline and 30-minute job limit. Stop on error or abort,
+destroy the decoder and require close within five seconds of teardown.
+Unconfirmed closure overrides the first failure. Leave the private compressed
+files to disposable runner teardown. A failed measurement grants no evidence.
+
+Sources reviewed 2026-12-20 UTC
+
+- Open Container Initiative, [image configuration v1.1.1](https://github.com/opencontainers/image-spec/blob/v1.1.1/config.md).
+  A DiffID covers uncompressed layer bytes. Matching the declaration leaves
+  tar semantics and provenance outside this check.
+- IETF, [RFC 1952 section 2.3](https://www.rfc-editor.org/rfc/rfc1952.html#section-2.3).
+  Gzip permits multiple members and optional fields. This fixed profile admits
+  one nonempty DEFLATE member with zero flags and checks CRC32 and ISIZE.
+- Node.js, [zlib](https://nodejs.org/api/zlib.html). Raw inflate exposes consumed
+  input via bytesWritten. Require exact body consumption to exclude padding and
+  concatenation. Test the supported Node versions with malformed and extra bytes.
 
 ## Archive metadata plan and acceptance criteria
 

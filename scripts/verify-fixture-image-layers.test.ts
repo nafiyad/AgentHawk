@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type BigIntStats, constants, type Dirent } from "node:fs";
 import { posix } from "node:path";
 import { runInNewContext } from "node:vm";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeFilesystem } from "./claude-artifact-storage.mjs";
 import type { ImageLayer } from "./fixture-image-layer-policy.mjs";
@@ -31,7 +32,8 @@ type Operation = { name: string; path: string; position?: number };
 function world() {
   const destination = "/owned/verified";
   const base = Object.freeze({ fixture: true });
-  const blobs = Array.from({ length: 8 }, (_, index) => Buffer.from(`inert layer ${index}`));
+  const plain = Array.from({ length: 8 }, (_, index) => Buffer.from(`inert layer ${index}`));
+  const blobs = plain.map((bytes) => gzipSync(bytes));
   const plan: ImageLayer[] = blobs.map((data) => ({
     digest: hash(data),
     size: data.length,
@@ -224,6 +226,7 @@ function world() {
     platform: "linux",
     getUid: () => 10001,
     planFor: (value: unknown) => (value === base ? plan : undefined),
+    diffIdsFor: () => plain.map(hash),
   };
   const verifier = createImageLayerVerifier(overrides);
   return {
@@ -266,6 +269,7 @@ function rejected(result: unknown, reason?: string) {
   expect(result).toMatchObject({
     status: "failed",
     layersVerified: false,
+    diffIdsVerified: false,
     imagePrepared: false,
     executed: false,
     isolated: false,
@@ -279,12 +283,39 @@ function rejected(result: unknown, reason?: string) {
 }
 
 describe("bounded independently reread image layer store", { concurrent: false }, () => {
+  it.each(["missing", "swapped", "sparse", "wrong final", "foreign"])(
+    "rejects %s diff IDs without minting evidence",
+    async (kind) => {
+      const f = world();
+      const ids = f.overrides.diffIdsFor();
+      if (kind === "missing") ids.pop();
+      if (kind === "swapped") ids.reverse();
+      if (kind === "sparse") {
+        ids.length = 7;
+        ids.length = 8;
+      }
+      if (kind === "wrong final") ids[7] = hash(Buffer.from("different"));
+      const verifier = createImageLayerVerifier({
+        ...f.overrides,
+        diffIdsFor: kind === "foreign" ? undefined : () => ids,
+      });
+      const result = await verifier.verify(f.destination, undefined);
+      rejected(
+        result,
+        kind === "swapped" || kind === "wrong final" ? "diff_id_mismatch" : "invalid_plan",
+      );
+      expect(verifier.inputs(result)).toBeUndefined();
+      expect(f.handles.every((handle) => handle.closed)).toBe(true);
+    },
+  );
   it("streams eight inert blobs, reopens every file twice, observes EOF and isolates all synthetic evidence", async () => {
     const f = world();
     const result = await f.run();
     expect(result).toMatchObject({
       status: "verified_layers",
       layersVerified: true,
+      diffIdsVerified: true,
+      uncompressedBytes: 104,
       layerCount: 8,
       compressedBytes: f.blobs.reduce((sum, bytes) => sum + bytes.length, 0),
       imagePrepared: false,

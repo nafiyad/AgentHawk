@@ -443,8 +443,9 @@ and after merge. Actual hosted verification measured all eight compressed blobs 
 409,613,156 bytes; no image preparation or native support is implied.
 
 [ADR 0026](adr/0026-image-construction-boundary.md) selects archive-only
-preparation. The first slice generates fixed OCI metadata from pinned inputs.
-Declared diff IDs still require independent measurement. Archive writing and
+preparation. PR #67 delivered fixed OCI metadata at 4cc1826. The hosted layer
+verifier now checks the eight declared diff IDs by hashing bounded uncompressed
+streams from freshly verified compressed snapshots. Archive writing and
 readback, daemon admission and complete fixture composition remain separate.
 The dependency order remains: contained-image preparation precedes fixed own CLI/core/hook
 smokes that prove checkout/store exclusion. The bounded real-host driver,

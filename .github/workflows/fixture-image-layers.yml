@@ -46,7 +46,7 @@ jobs:
           architecture: x64
           package-manager-cache: false
 
-      - name: Verify compressed bytes without extraction or execution
+      - name: Verify compressed bytes and uncompressed diff IDs without extraction or execution
         shell: bash
         run: |
           set -euo pipefail

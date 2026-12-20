@@ -4,7 +4,27 @@ Date: 2026-08-20
 
 ## Current state
 
-### Active slice: fixed OCI archive metadata (ADR 0026)
+### Active slice: measure fixed OCI diff IDs (ADR 0026)
+
+Extend the hosted ADR 0025 final reread in verify-fixture-image-layers.mjs.
+Use only private matched configuration and eight verified compressed snapshots,
+one at a time (211,662,335 bytes maximum each, 409,613,156 total). Hash the
+uncompressed stream in fixture-image-diff.mjs without interpreting tar. Limit
+each output to 1 GiB and all outputs to 2 GiB. Use 64 KiB chunks, at most
+65,536 output callbacks per layer and the existing 262,144 I/O operations,
+20-minute deadline and 30-minute hosted job. Destroy on abort or error and
+require confirmed decoder closure within five seconds of teardown. Retain only
+the original private files for disposable job teardown. Reject malformed or
+multiple members, trailing bytes, truncation, digest or order changes, excess
+output and uncertain closure. Test these cases offline, then require eight
+matches in hosted CI. Revert this extension to restore compressed-only checks.
+
+### Delivered slice: fixed OCI archive metadata (ADR 0026)
+
+PR #67 merged as 4cc1826 after independent approval of 3aedf91 and eleven
+green checks. All ten post-merge checks passed after a Windows Node 22 timeout
+rerun. Both relocation jobs measured 1,235 files and 7,710,629 bytes. The
+following records the original plan and audit repair.
 
 The maintainer selected the archive-only path. Generate and test four bounded
 JSON documents from the private metadata match, with no inherited commands or

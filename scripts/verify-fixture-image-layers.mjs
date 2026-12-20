@@ -5,6 +5,7 @@ import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import { createBoundedRuntimeStorage } from "./claude-artifact-storage.mjs";
+import { fixtureDiffIds, measureFixtureDiff } from "./fixture-image-diff.mjs";
 import { imageDownloader } from "./fixture-image-download.mjs";
 import { fixtureImageLayerPlan, IMAGE_METADATA } from "./fixture-image-layer-policy.mjs";
 
@@ -14,7 +15,7 @@ import { fixtureImageLayerPlan, IMAGE_METADATA } from "./fixture-image-layer-pol
 /** @typedef {import("./claude-artifact-storage.mjs").RuntimeFilesystem} Filesystem */
 /** @typedef {ReturnType<typeof createBoundedRuntimeStorage>} Storage */
 /** @typedef {{metadata(signal: AbortSignal): Promise<unknown>, layer(base: unknown, index: number, sink: (chunk: unknown) => Promise<void>, signal: AbortSignal): Promise<void>}} Downloader */
-/** @typedef {{filesystem?: Filesystem, platform?: string, getUid?: () => number, downloader?: Downloader, planFor?: (base: unknown) => ReadonlyArray<ImageLayer> | undefined}} Overrides */
+/** @typedef {{filesystem?: Filesystem, platform?: string, getUid?: () => number, downloader?: Downloader, planFor?: (base: unknown) => ReadonlyArray<ImageLayer> | undefined, diffIdsFor?: typeof fixtureDiffIds}} Overrides */
 
 const MAX_IO = 262_144;
 const CHUNK_BYTES = 65_536;
@@ -37,6 +38,7 @@ const REASONS = new Set([
   "storage_failed",
   "ownership_changed",
   "layer_mismatch",
+  "diff_id_mismatch",
   "invalid_plan",
   "closure_unconfirmed",
   "cancelled",
@@ -190,11 +192,13 @@ export function createImageLayerVerifier(overrides = {}) {
     });
   const downloader = overrides.downloader ?? imageDownloader;
   const planFor = overrides.planFor ?? fixtureImageLayerPlan;
+  const diffIdsFor = overrides.diffIdsFor ?? fixtureDiffIds;
   /** @type {WeakMap<object, Evidence>} */
   const evidence = new WeakMap();
   /** @param {unknown} destination @param {AbortSignal | undefined} signal */
   const verify = async (destination, signal) => {
     let retained = false;
+    let uncompressedBytes = 0;
     /** @type {string | undefined} */ let stopped;
     /** @type {AbortSignal | undefined} */ let subscribed;
     /** @type {Storage | undefined} */ let storage;
@@ -217,6 +221,7 @@ export function createImageLayerVerifier(overrides = {}) {
         reason: code,
         retainedState: retained ? "present_or_uncertain" : "not_created",
         layersVerified: false,
+        diffIdsVerified: false,
         ...FLAGS,
       });
     const check = () => {
@@ -337,6 +342,8 @@ export function createImageLayerVerifier(overrides = {}) {
       const base = await downloader.metadata(controller.signal);
       check();
       const layers = copyPlan(planFor(base));
+      const ids = diffIdsFor(base);
+      if (!ids || ids.length !== layers.length) fail("invalid_plan");
       await fenceAncestors();
       retained = true; // mkdir may complete after a timeout; never claim no state.
       await io.mkdir(root, { mode: 0o700 });
@@ -364,8 +371,8 @@ export function createImageLayerVerifier(overrides = {}) {
         }
       };
       /** @type {Map<string, Observation>} */ const files = new Map();
-      /** @param {ImageLayer} layer */
-      const reread = async (layer) => {
+      /** @param {ImageLayer} layer @param {string} [diffId] */
+      const reread = async (layer, diffId) => {
         await fenceRoot();
         const path = posix.join(root, layer.file);
         const before = await stat(path);
@@ -381,6 +388,7 @@ export function createImageLayerVerifier(overrides = {}) {
         if (!regular(opened, uid) || !sameContent(before, opened)) fail("ownership_changed");
         const hash = createHash("sha256");
         const buffer = Buffer.alloc(CHUNK_BYTES);
+        const snapshotBytes = diffId === undefined ? undefined : Buffer.alloc(layer.size);
         let position = 0;
         while (position <= layer.size) {
           const length = Math.min(CHUNK_BYTES, layer.size + 1 - position);
@@ -392,6 +400,7 @@ export function createImageLayerVerifier(overrides = {}) {
           position += bytesRead;
           if (position > layer.size) fail("layer_mismatch");
           hash.update(buffer.subarray(0, bytesRead));
+          snapshotBytes?.set(buffer.subarray(0, bytesRead), position - bytesRead);
         }
         if (position !== layer.size || `sha256:${hash.digest("hex")}` !== layer.digest)
           fail("layer_mismatch");
@@ -409,6 +418,17 @@ export function createImageLayerVerifier(overrides = {}) {
         const closed = await stat(path);
         if (!regular(closed, uid) || !sameContent(after, closed)) fail("ownership_changed");
         files.set(layer.file, observe(closed));
+        if (snapshotBytes && diffId !== undefined) {
+          check();
+          uncompressedBytes += await measureFixtureDiff(
+            snapshotBytes,
+            diffId,
+            uncompressedBytes,
+            controller.signal,
+            stop,
+          );
+          check();
+        }
       };
       let total = 0;
       for (const [index, layer] of layers.entries()) {
@@ -526,7 +546,11 @@ export function createImageLayerVerifier(overrides = {}) {
         await fenceRoot();
       };
       await enumerate();
-      for (const layer of layers) await reread(layer);
+      for (const [index, layer] of layers.entries()) {
+        const id = ids[index];
+        if (!id || !/^sha256:[0-9a-f]{64}$/.test(id)) fail("invalid_plan");
+        await reread(layer, id);
+      }
       await enumerate();
       for (const [file, before] of files) {
         const now = await stat(posix.join(root, file));
@@ -564,6 +588,8 @@ export function createImageLayerVerifier(overrides = {}) {
       schemaVersion: 1,
       status: "verified_layers",
       layersVerified: true,
+      diffIdsVerified: true,
+      uncompressedBytes,
       manifestDigest: IMAGE_METADATA.manifest.digest,
       configDigest: IMAGE_METADATA.config.digest,
       layerCount: candidate.layers.length,
@@ -601,6 +627,7 @@ export async function runImageLayerCommand(
         reason: "invalid_destination",
         retainedState: "not_created",
         layersVerified: false,
+        diffIdsVerified: false,
         ...FLAGS,
       }),
     };
@@ -616,6 +643,7 @@ export async function runImageLayerCommand(
         reason: "closure_unconfirmed",
         retainedState: "present_or_uncertain",
         layersVerified: false,
+        diffIdsVerified: false,
         ...FLAGS,
       }),
     };
