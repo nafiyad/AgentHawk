@@ -24,6 +24,13 @@ mismatch code. Separate framing, output bounds, decoder, trailer and digest
 failures using fixed reason codes. Keep all existing checks and never expose
 raw decoder messages, input bytes, paths or download credentials.
 
+Hosted head 6e3e4dc isolated the failure to the fixed ten-byte header
+assumption. Validate a bounded RFC 1952 header before raw inflate. Cap the
+whole header at 4 KiB, check extra-field sublengths and optional header CRC,
+and skip terminated name and comment bytes without interpreting their contents.
+Test exact bounds, truncation, malformed fields and reserved bits. Retain the
+single-member, pin, output, digest and cleanup requirements.
+
 ### Delivered slice: fixed OCI archive metadata (ADR 0026)
 
 PR #67 merged as 4cc1826 after independent approval of 3aedf91 and eleven

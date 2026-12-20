@@ -31,7 +31,10 @@ Sources reviewed 2026-12-20 UTC
   tar semantics and provenance outside this check.
 - IETF, [RFC 1952 section 2.3](https://www.rfc-editor.org/rfc/rfc1952.html#section-2.3).
   Gzip permits multiple members and optional fields. This fixed profile admits
-  one nonempty DEFLATE member with zero flags and checks CRC32 and ISIZE.
+  one nonempty DEFLATE member and checks CRC32 and ISIZE. Reject reserved
+  bits. Bound the complete header to 4 KiB, verify extra-field lengths and
+  optional header CRC, and require terminators on any name or comment.
+  Never use those fields as paths, commands or diagnostic text.
 - Node.js, [zlib](https://nodejs.org/api/zlib.html). Raw inflate exposes consumed
   input via bytesWritten. Require exact body consumption to exclude padding and
   concatenation. Test the supported Node versions with malformed and extra bytes.

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { createInflateRaw, gzipSync } from "node:zlib";
+import { crc32, createInflateRaw, gzipSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import { verifyFixtureImageBase } from "./fixture-image-base.mjs";
 import { fixtureDiffIds, measureFixtureDiff } from "./fixture-image-diff.mjs";
@@ -16,6 +16,45 @@ const gzip = gzipSync(plain, { level: 0 });
 const id = `sha256:${createHash("sha256").update(plain).digest("hex")}`;
 const signal = new AbortController().signal;
 const prior = 2 ** 31 - plain.length;
+
+function withHeader(flags: number, fields: Buffer) {
+  const header = Buffer.from(gzip.subarray(0, 10));
+  header[3] = flags;
+  return Buffer.concat([header, fields, gzip.subarray(10)]);
+}
+
+it("checks bounded optional fields and header CRC without using the embedded path", async () => {
+  const fields = Buffer.concat([
+    Buffer.from([5, 0, 65, 66, 1, 0, 42]),
+    Buffer.from("../unused\0comment\0"),
+    Buffer.alloc(2),
+  ]);
+  const member = withHeader(31, fields);
+  const at = 10 + fields.length - 2;
+  member.writeUInt16LE(crc32(member.subarray(0, at)) & 0xffff, at);
+  await expect(measureFixtureDiff(member, id, 0, signal)).resolves.toBe(plain.length);
+  member[at] = member.readUInt8(at) ^ 1;
+  await expect(measureFixtureDiff(member, id, 0, signal)).rejects.toThrow("diff_header_invalid");
+});
+it("accepts exactly 4096 header bytes and rejects one extra", async () => {
+  const name = (length: number) =>
+    withHeader(8, Buffer.concat([Buffer.alloc(length, 65), Buffer.alloc(1)]));
+  await expect(measureFixtureDiff(name(4085), id, 0, signal)).resolves.toBe(plain.length);
+  await expect(measureFixtureDiff(name(4086), id, 0, signal)).rejects.toThrow(
+    "diff_header_invalid",
+  );
+});
+it.each([
+  withHeader(32, Buffer.alloc(0)),
+  withHeader(4, Buffer.from([255, 255])),
+  withHeader(4, Buffer.from([3, 0, 1, 2, 3])),
+  withHeader(4, Buffer.from([4, 0, 65, 66, 1, 0])),
+  withHeader(16, Buffer.alloc(4096, 65)),
+  withHeader(4, Buffer.alloc(0)).subarray(0, 19),
+  withHeader(2, Buffer.alloc(0)).subarray(0, 19),
+])("rejects malformed optional framing %#", async (member) => {
+  await expect(measureFixtureDiff(member, id, 0, signal)).rejects.toThrow("diff_header_invalid");
+});
 
 it("requires the private metadata match and preserves configuration order", () => {
   const { manifestBytes, configBytes } = imageBaseMetadataFixture();
