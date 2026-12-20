@@ -28,15 +28,10 @@ export function fixtureDiffIds(base) {
  */
 export async function measureFixtureDiff(bytes, expected, prior, signal, stop) {
   const end = bytes.length - 8;
-  if (
-    end <= 10 ||
-    bytes.readUInt32LE(0) !== 0x00088b1f ||
-    !Number.isSafeInteger(prior) ||
-    prior < 0 ||
-    prior >= 2 * LIMIT ||
-    signal.aborted
-  )
-    throw new Error("diff_id_mismatch");
+  if (end <= 10 || bytes.readUInt32LE(0) !== 0x00088b1f) throw new Error("diff_header_invalid");
+  if (!Number.isSafeInteger(prior) || prior < 0 || prior >= 2 * LIMIT)
+    throw new Error("diff_output_limit");
+  if (signal.aborted) throw new Error("cancelled");
   const maximum = Math.min(LIMIT, 2 * LIMIT - prior);
   const hash = createHash("sha256");
   const decoder = createInflateRaw({ chunkSize: CHUNK });
@@ -45,7 +40,7 @@ export async function measureFixtureDiff(bytes, expected, prior, signal, stop) {
     let count = 0;
     let size = 0;
     let crc = 0;
-    let failed = false;
+    let failed = "";
     let ended = false;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
@@ -57,33 +52,30 @@ export async function measureFixtureDiff(bytes, expected, prior, signal, stop) {
       }, 5000);
       decoder.destroy();
     };
-    const fail = () => {
+    /** @param {string} code */
+    const rejectStream = (code) => {
       if (failed) return;
-      failed = true;
-      if (!signal.aborted) stop?.("diff_id_mismatch");
+      failed = code;
+      if (!signal.aborted) stop?.(code);
       close();
     };
+    const fail = () => rejectStream(signal.aborted ? "cancelled" : "diff_decoder_failed");
     decoder.once("close", () => {
       clearTimeout(timer);
       signal.removeEventListener("abort", fail);
-      if (
-        failed ||
-        !ended ||
-        signal.aborted ||
-        offset !== end ||
-        decoder.bytesWritten !== end - 10 ||
-        size === 0 ||
-        size !== bytes.readUInt32LE(end + 4) ||
-        crc !== bytes.readUInt32LE(end) ||
-        `sha256:${hash.digest("hex")}` !== expected
-      ) {
-        reject(new Error("diff_id_mismatch"));
-      } else resolve(size);
+      if (failed || !ended || signal.aborted)
+        return reject(new Error(failed || "diff_decoder_failed"));
+      if (offset !== end || decoder.bytesWritten !== end - 10)
+        return reject(new Error("diff_body_length"));
+      if (!size || size !== bytes.readUInt32LE(end + 4) || crc !== bytes.readUInt32LE(end))
+        return reject(new Error("diff_trailer_invalid"));
+      if (`sha256:${hash.digest("hex")}` !== expected) return reject(new Error("diff_id_mismatch"));
+      resolve(size);
     });
     decoder.on("error", fail);
     decoder.on("data", (/** @type {Buffer} */ chunk) => {
       if (failed || ++count > 65_536 || chunk.length > CHUNK || size + chunk.length > maximum)
-        return fail();
+        return rejectStream("diff_output_limit");
       size += chunk.length;
       crc = crc32(chunk, crc);
       hash.update(chunk);

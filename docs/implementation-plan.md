@@ -19,6 +19,11 @@ multiple members, trailing bytes, truncation, digest or order changes, excess
 output and uncertain closure. Test these cases offline, then require eight
 matches in hosted CI. Revert this extension to restore compressed-only checks.
 
+The initial PR #68 hosted check rejected the fixed input with a combined
+mismatch code. Separate framing, output bounds, decoder, trailer and digest
+failures using fixed reason codes. Keep all existing checks and never expose
+raw decoder messages, input bytes, paths or download credentials.
+
 ### Delivered slice: fixed OCI archive metadata (ADR 0026)
 
 PR #67 merged as 4cc1826 after independent approval of 3aedf91 and eleven
