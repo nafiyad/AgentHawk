@@ -198,6 +198,7 @@ including retained-artifact/runtime preparation, must pass again on the repaired
 head; all nine subsequently passed before merge and again on the exact merge.
 The initial layer result alone was not delivery approval.
 
-[ADR 0026](0026-image-construction-boundary.md) starts with archive metadata.
-Independent layer measurement, archive verification, daemon admission, isolated
+[ADR 0026](0026-image-construction-boundary.md) adds archive metadata and
+bounded diff ID measurement after compressed verification. The compressed-only
+scope above records PR #66. Archive verification, daemon admission, isolated
 smokes, vendor activation and support decisions remain separate gates.

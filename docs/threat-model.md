@@ -192,7 +192,7 @@ fail-closed compatibility gaps pending separately reviewed daemon observations.
 No image creation, Docker call, layer acquisition, runtime or vendor execution,
 isolation, activation or native support follows from metadata verification.
 
-[ADR 0025](adr/0025-image-layer-verification.md) specifies the next compressed-byte
+[ADR 0025](adr/0025-image-layer-verification.md) specifies the compressed-byte
 acquisition boundary. Only the exact private metadata result yields the fixed
 ordered layer descriptors. The separate Docker transport cannot broaden existing
 Claude/npm transport policy. Anonymous tokens are read from one fixed pull-only
@@ -210,10 +210,16 @@ closure precedence over ordinary failure. Partial state is retained without
 automatic deletion. Synthetic test-world results cannot recover production-private
 observations; public receipts and copied summaries are not authority.
 
-The stored result is point-in-time compressed-byte evidence, not an immutable
-snapshot against same-account/privileged writers or hostile filesystems. Future
-construction must revalidate actual files independently. Hash equality does not
-authenticate a publisher, verify uncompressed diff IDs or tar semantics, establish
+ADR 0026 adds bounded decoding after each final compressed pin match and file
+close. The decoder receives a private copy. It rejects malformed framing,
+extra members, trailer mismatches, excess expansion and out-of-order diff IDs.
+Each stream is limited to 1 GiB with a shared 2 GiB ceiling. Unconfirmed decoder
+closure fails the operation. The native decoder remains a trusted dependency.
+
+The result is point-in-time evidence. Same-account or privileged writers and
+hostile filesystems can change stored bytes. Future construction must revalidate
+actual files independently. Hash equality does not
+authenticate a publisher, verify tar semantics, establish
 current vulnerability status, prepare an image, or permit execution. Registry/CDN
 availability, anonymous rate limits, TLS/DNS and host trust remain external risks.
 Actual fixed-layer hosted verification passed before and after PR #66's merge;
