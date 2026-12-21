@@ -228,7 +228,19 @@ no native-support row changes because byte verification passes.
 [ADR 0026](adr/0026-image-construction-boundary.md) limits the first archive step to
 four bounded JSON strings generated from private pinned inputs. Rebuilding
 the configuration excludes inherited startup settings. Even an exact copy
-of these strings conveys no storage, layer verification or launch authority. Daemon loading interprets/extracts image
+of these strings conveys no storage, layer verification or launch authority.
+
+Archive construction retains the measured compressed copies privately through
+writing. It never accepts caller paths for members or interprets inner tar data.
+The independent reader rejects links, alternate headers, changed metadata,
+missing or reordered blobs, nonzero padding, truncation and trailing data by
+checking the exact profile against fresh inputs. It ignores stored lengths for
+allocation and reads. Exclusive creation, sync, reopen, inventory checks and
+closure settlement reduce substitution risk. A hostile same-account writer
+could still replace a file after observation. Partial archives stay on the
+disposable runner until teardown. No archive or receipt grants launch authority.
+
+Daemon loading interprets/extracts image
 content and is not equivalent to storing pinned compressed bytes. Current
 published runner inventories and upstream archive advisories leave the intended
 daemon baseline unreviewed. No exploit in these blobs or exact affected-version
