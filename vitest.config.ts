@@ -7,6 +7,7 @@ export default defineConfig({
       include: [
         "scripts/fixture-image-layer-policy.mjs",
         "scripts/fixture-image-diff.mjs",
+        "scripts/fixture-image-archive.mjs",
         "scripts/fixture-image-download.mjs",
         "scripts/verify-fixture-image-layers.mjs",
         "scripts/fixture-image-base.mjs",

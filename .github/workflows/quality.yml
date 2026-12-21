@@ -62,6 +62,7 @@ jobs:
           --skipLibCheck --types node --typeRoots packages/cli/node_modules/@types
           scripts/fixture-image-layer-policy.mjs scripts/fixture-image-layer-policy.test.ts
           scripts/fixture-image-diff.mjs scripts/fixture-image-diff.test.ts
+          scripts/fixture-image-archive.mjs scripts/fixture-image-archive.test.ts
           scripts/fixture-image-download.mjs scripts/fixture-image-download.test.ts
           scripts/verify-fixture-image-layers.mjs scripts/verify-fixture-image-layers.test.ts
           scripts/fixture-image-workflow.test.ts

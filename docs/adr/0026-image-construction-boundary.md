@@ -3,9 +3,36 @@
 ## Status
 
 Archive-only work selected under delegated maintenance. PR #67 delivered
-four fixed OCI layout documents in memory. The next check measures ordered
-diff IDs in the hosted layer verifier. Daemon admission remains deferred.
+four fixed OCI layout documents in memory. PR #68 delivered ordered diff ID
+measurement. The hosted command now writes and verifies a private base archive.
+Daemon admission remains deferred.
 No privileged changes, image loading or execution are authorized.
+
+## Archive profile and independent readback
+
+Reviewed 2026-12-21 UTC against the Open Container Initiative
+[image layout v1.1.1](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md)
+and IEEE/Open Group [pax ustar format](https://man7.org/linux/man-pages/man1/pax.1p.html).
+OCI defines the layout files and content-addressed blobs. The ustar format
+defines 512-byte headers, octal fields, unsigned checksums and block padding.
+This local profile pairs them without asserting loader compatibility.
+
+The hosted command retains eight private compressed snapshots from the same
+verification run through serialization (409,613,156 bytes combined). After all
+eight measurements and final source checks, exclusively create base.tar in the
+private directory. Use 12 regular entries in order, with implicit directories:
+oci-layout, index.json, manifest and configuration blobs, then eight opaque
+compressed blobs. Use mode 0600, zero uid, gid and mtime and no extensions.
+Write at most 410,000,000 bytes in transfers up to 64 KiB within the existing
+262,144-operation and 20-minute budgets. The 30-minute hosted job owns cleanup.
+
+Sync and close before reopening. The independent reader takes sizes and names
+only from fresh trusted inputs. Compare all header bytes including checksums,
+the four exact documents and each compressed digest. Require zero padding, two
+zero blocks, exact EOF and matching whole-archive size and SHA-256. Fence both
+handles and paths and repeat the nine-file inventory and identity checks.
+Retain uncertain state and preserve closure_unconfirmed precedence. The archive
+receipt is a measurement only. Revert this extension to restore layer-only CI.
 
 ## Measuring the eight declared diff IDs
 
@@ -55,9 +82,7 @@ Reviewed 2026-12-19 UTC against OCI v1.1.1
 [manifest](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md)
 and [configuration](https://github.com/opencontainers/image-spec/blob/v1.1.1/config.md).
 These specify content addressing and ordered layers. Healthcheck is a Docker
-extension. This profile makes no loader compatibility claim. Future archive
-writing requires fresh private layer evidence, bounded diff ID measurement,
-independent stored archive verification and a reviewed resource and cleanup plan.
+extension. This profile makes no loader compatibility claim.
 
 PR #66 delivered ADR 0025 as `e291b150cad3f0ed0de1000b1234d32ae187270a`, reviewed
 head `e29125e06d201c0d00acd3dc91c572268f9baf22`. All nine exact-head and nine
@@ -168,8 +193,8 @@ PR. The later complete image must still bind fresh own-runtime and vendor inputs
    environment and disabled healthcheck. The exact dormant entrypoint/command
    profile must be reviewed; this base contains no claimed fixture driver.
 4. Produce one fresh private single-image archive with no tags or remote layer
-   references. Select its exact loader representation from the approved daemon
-   source/API and real hosted observations. Bound member names/counts, headers,
+   references. Reassess loader compatibility separately against an approved
+   daemon source/API and real hosted observations. Bound member names/counts, headers,
    output bytes and all I/O. Use only generated regular-file/directory headers;
    embedded base gzip blobs remain opaque to the outer archive writer.
 5. Independently reopen and verify complete archive inventory, metadata bytes,

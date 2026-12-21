@@ -5,9 +5,11 @@ import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import { createBoundedRuntimeStorage } from "./claude-artifact-storage.mjs";
+import { readArchive, writeArchive } from "./fixture-image-archive.mjs";
 import { fixtureDiffIds, measureFixtureDiff } from "./fixture-image-diff.mjs";
 import { imageDownloader } from "./fixture-image-download.mjs";
 import { fixtureImageLayerPlan, IMAGE_METADATA } from "./fixture-image-layer-policy.mjs";
+import { fixtureImageLayoutMetadata } from "./fixture-image-layout.mjs";
 
 /** @typedef {import("./fixture-image-layer-policy.mjs").ImageLayer} ImageLayer */
 /** @typedef {import("node:fs").BigIntStats} Stat */
@@ -15,7 +17,7 @@ import { fixtureImageLayerPlan, IMAGE_METADATA } from "./fixture-image-layer-pol
 /** @typedef {import("./claude-artifact-storage.mjs").RuntimeFilesystem} Filesystem */
 /** @typedef {ReturnType<typeof createBoundedRuntimeStorage>} Storage */
 /** @typedef {{metadata(signal: AbortSignal): Promise<unknown>, layer(base: unknown, index: number, sink: (chunk: unknown) => Promise<void>, signal: AbortSignal): Promise<void>}} Downloader */
-/** @typedef {{filesystem?: Filesystem, platform?: string, getUid?: () => number, downloader?: Downloader, planFor?: (base: unknown) => ReadonlyArray<ImageLayer> | undefined, diffIdsFor?: typeof fixtureDiffIds}} Overrides */
+/** @typedef {{filesystem?: Filesystem, platform?: string, getUid?: () => number, downloader?: Downloader, planFor?: (base: unknown) => ReadonlyArray<ImageLayer> | undefined, diffIdsFor?: typeof fixtureDiffIds, layoutFor?: typeof fixtureImageLayoutMetadata}} Overrides */
 
 const MAX_IO = 262_144;
 const CHUNK_BYTES = 65_536;
@@ -38,6 +40,7 @@ const REASONS = new Set([
   "storage_failed",
   "ownership_changed",
   "layer_mismatch",
+  "archive_mismatch",
   "diff_id_mismatch",
   "diff_header_invalid",
   "diff_body_length",
@@ -200,8 +203,12 @@ export function createImageLayerVerifier(overrides = {}) {
   const diffIdsFor = overrides.diffIdsFor ?? fixtureDiffIds;
   /** @type {WeakMap<object, Evidence>} */
   const evidence = new WeakMap();
-  /** @param {unknown} destination @param {AbortSignal | undefined} signal */
-  const verify = async (destination, signal) => {
+  /** @param {unknown} destination @param {AbortSignal | undefined} signal @param {boolean} archive */
+  const run = async (destination, signal, archive) => {
+    /** @type {Buffer[]} */
+    const snapshots = [];
+    /** @type {Awaited<ReturnType<typeof readArchive>> | undefined} */
+    let measured;
     let retained = false;
     let uncompressedBytes = 0;
     /** @type {string | undefined} */ let stopped;
@@ -226,6 +233,7 @@ export function createImageLayerVerifier(overrides = {}) {
         reason: code,
         retainedState: retained ? "present_or_uncertain" : "not_created",
         layersVerified: false,
+        archiveVerified: false,
         diffIdsVerified: false,
         ...FLAGS,
       });
@@ -433,6 +441,7 @@ export function createImageLayerVerifier(overrides = {}) {
             stop,
           );
           check();
+          if (archive) snapshots.push(snapshotBytes);
         }
       };
       let total = 0;
@@ -530,7 +539,7 @@ export function createImageLayerVerifier(overrides = {}) {
         const handle = await io.opendir(root, { bufferSize: 1 });
         const seen = new Set();
         let eof = false;
-        for (let count = 0; count <= layers.length; count += 1) {
+        for (let count = 0; count <= files.size; count += 1) {
           const entry = await handle.read();
           check();
           if (entry === null) {
@@ -546,7 +555,7 @@ export function createImageLayerVerifier(overrides = {}) {
             fail("layer_mismatch");
           seen.add(entry.name);
         }
-        if (!eof || seen.size !== layers.length) fail("layer_mismatch");
+        if (!eof || seen.size !== files.size) fail("layer_mismatch");
         await close(handle);
         await fenceRoot();
       };
@@ -557,12 +566,69 @@ export function createImageLayerVerifier(overrides = {}) {
         await reread(layer, id);
       }
       await enumerate();
-      for (const [file, before] of files) {
-        const now = await stat(posix.join(root, file));
-        if (!regular(now, uid) || !sameContent(before, now)) fail("ownership_changed");
+      const checkFiles = async () => {
+        for (const [file, before] of files) {
+          const now = await stat(posix.join(root, file));
+          if (!regular(now, uid) || !sameContent(before, now)) fail("ownership_changed");
+        }
+        await fenceRoot();
+        check();
+      };
+      await checkFiles();
+      if (archive) {
+        const layout = (overrides.layoutFor ?? fixtureImageLayoutMetadata)(base);
+        if (!layout) fail("invalid_plan");
+        const path = posix.join(root, "base.tar");
+        const output = await io.open(
+          path,
+          constants.O_WRONLY |
+            constants.O_CREAT |
+            constants.O_EXCL |
+            constants.O_NOFOLLOW |
+            constants.O_NONBLOCK,
+          0o600,
+        );
+        // Only the exclusive create may change directory timestamps.
+        const updated = await stat(root);
+        if (!directory(updated, uid, true, true) || !sameIdentity(rootIdentity, updated))
+          fail("ownership_changed");
+        finalRoot = observe(updated);
+        await fenceRoot();
+        const opened = await output.stat({ bigint: true });
+        if (!regular(opened, uid) || opened.size !== 0n || !sameContent(opened, await stat(path)))
+          fail("ownership_changed");
+        const written = await writeArchive(output, layout, layers, snapshots);
+        snapshots.length = 0;
+        await output.sync();
+        const finished = await output.stat({ bigint: true });
+        if (
+          !regular(finished, uid) ||
+          !sameIdentity(opened, finished) ||
+          finished.size !== BigInt(written.size)
+        )
+          fail("ownership_changed");
+        const checkArchive = async (/** @type {Stat} */ now) => {
+          if (!regular(now, uid) || !sameContent(finished, now)) fail("ownership_changed");
+          await fenceRoot();
+        };
+        await checkArchive(await stat(path));
+        await close(output);
+        await checkArchive(await stat(path));
+        const input = await io.open(
+          path,
+          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+        );
+        await checkArchive(await input.stat({ bigint: true }));
+        measured = await readArchive(input, layout, layers, ids);
+        if (measured.size !== written.size || measured.digest !== written.digest)
+          fail("archive_mismatch");
+        await checkArchive(await input.stat({ bigint: true }));
+        await checkArchive(await stat(path));
+        await close(input);
+        files.set("base.tar", observe(finished));
+        await enumerate();
+        await checkFiles();
       }
-      await fenceRoot();
-      check();
       candidate = Object.freeze({
         destination: root,
         base,
@@ -593,6 +659,8 @@ export function createImageLayerVerifier(overrides = {}) {
       schemaVersion: 1,
       status: "verified_layers",
       layersVerified: true,
+      archiveVerified: measured !== undefined,
+      ...(measured ? { archiveBytes: measured.size, archiveDigest: measured.digest } : {}),
       diffIdsVerified: true,
       uncompressedBytes,
       manifestDigest: IMAGE_METADATA.manifest.digest,
@@ -606,7 +674,11 @@ export function createImageLayerVerifier(overrides = {}) {
   };
   /** @param {unknown} token */
   const inputs = (token) => evidence.get(/** @type {object} */ (token));
-  return Object.freeze({ verify, inputs });
+  /** @param {unknown} destination @param {AbortSignal | undefined} signal */
+  const verify = (destination, signal) => run(destination, signal, false);
+  /** @param {unknown} destination @param {AbortSignal | undefined} signal */
+  const verifyArchive = (destination, signal) => run(destination, signal, true);
+  return Object.freeze({ verify, verifyArchive, inputs });
 }
 const production = createImageLayerVerifier();
 export const verifyFixtureImageLayers = production.verify;
@@ -615,7 +687,7 @@ export const fixtureImageLayerInputs = production.inputs;
 /** @param {unknown} args @param {typeof verifyFixtureImageLayers} verify @param {AbortSignal | undefined} signal */
 export async function runImageLayerCommand(
   args,
-  verify = verifyFixtureImageLayers,
+  verify = production.verifyArchive,
   signal = undefined,
 ) {
   if (
@@ -632,13 +704,17 @@ export async function runImageLayerCommand(
         reason: "invalid_destination",
         retainedState: "not_created",
         layersVerified: false,
+        archiveVerified: false,
         diffIdsVerified: false,
         ...FLAGS,
       }),
     };
   try {
     const result = await verify(args[0], signal);
-    return { exitCode: result.status === "verified_layers" ? 0 : 1, result };
+    return {
+      exitCode: result.status === "verified_layers" && result.archiveVerified ? 0 : 1,
+      result,
+    };
   } catch {
     return {
       exitCode: 1,
@@ -648,6 +724,7 @@ export async function runImageLayerCommand(
         reason: "closure_unconfirmed",
         retainedState: "present_or_uncertain",
         layersVerified: false,
+        archiveVerified: false,
         diffIdsVerified: false,
         ...FLAGS,
       }),
@@ -661,7 +738,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   process.on("SIGTERM", stop);
   const { exitCode, result } = await runImageLayerCommand(
     process.argv.slice(2),
-    verifyFixtureImageLayers,
+    production.verifyArchive,
     controller.signal,
   );
   process.removeListener("SIGINT", stop);

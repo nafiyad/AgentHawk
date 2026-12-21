@@ -6,6 +6,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeFilesystem } from "./claude-artifact-storage.mjs";
 import type { ImageLayer } from "./fixture-image-layer-policy.mjs";
+import { archiveFixture } from "./fixtures/image-archive.js";
 import {
   createImageLayerVerifier,
   fixtureImageLayerInputs,
@@ -227,6 +228,7 @@ function world() {
     getUid: () => 10001,
     planFor: (value: unknown) => (value === base ? plan : undefined),
     diffIdsFor: () => plain.map(hash),
+    layoutFor: () => archiveFixture(plan, plain.map(hash)),
   };
   const verifier = createImageLayerVerifier(overrides);
   return {
@@ -283,6 +285,60 @@ function rejected(result: unknown, reason?: string) {
 }
 
 describe("bounded independently reread image layer store", { concurrent: false }, () => {
+  it("closes and independently reopens an exclusive archive and fences the complete store", async () => {
+    const f = world();
+    const result = await f.verifier.verifyArchive(f.destination, undefined);
+    const path = `${f.destination}/base.tar`;
+    const bytes = f.entries.get(path)?.data;
+    if (!bytes) throw new Error("archive absent");
+    expect(result).toMatchObject({
+      archiveVerified: true,
+      archiveDigest: hash(bytes),
+      archiveBytes: bytes.length,
+      imagePrepared: false,
+      executed: false,
+      isolated: false,
+      portableRuntime: false,
+      nativeSupport: false,
+    });
+    expect(f.verifier.inputs(result)?.files).toHaveLength(9);
+    expect(fixtureImageLayerInputs(result)).toBeUndefined();
+    expect(f.handles.filter((h) => h.path === path)).toHaveLength(2);
+    expect(f.handles.every((h) => h.closed)).toBe(true);
+  });
+  it.each(["mutate", "swap", "late", "abort", "close", "extra", "sync"])(
+    "rejects archive %s without evidence",
+    async (kind) => {
+      const f = world();
+      const controller = new AbortController();
+      const path = `${f.destination}/base.tar`;
+      f.setBefore(async ({ name, path: target, position }) => {
+        if (target !== path) return;
+        const entry = f.entries.get(path);
+        if (!entry) return;
+        if (kind === "abort" && name === "write") controller.abort();
+        if (kind === "close" && name === "close") throw new Error(PRIVATE);
+        if (kind === "sync" && name === "sync") throw new Error(PRIVATE);
+        if (kind === "swap" && name === "open") entry.ino++;
+        if (kind === "extra" && name === "read") f.setExtraNames(["extra"]);
+        if (kind === "late" && name === "read" && position === entry.data.length) entry.modified++;
+        if (kind === "mutate" && name === "read" && position === 0) entry.data[156] = 50;
+      });
+      const result = await f.verifier.verifyArchive(f.destination, controller.signal);
+      rejected(
+        result,
+        kind === "close"
+          ? "closure_unconfirmed"
+          : kind === "abort"
+            ? "cancelled"
+            : kind === "mutate"
+              ? "archive_mismatch"
+              : undefined,
+      );
+      expect(result).toMatchObject({ archiveVerified: false });
+      expect(f.verifier.inputs(result)).toBeUndefined();
+    },
+  );
   it.each(["missing", "swapped", "sparse", "wrong final", "foreign"])(
     "rejects %s diff IDs without minting evidence",
     async (kind) => {
@@ -832,7 +888,12 @@ describe("bounded independently reread image layer store", { concurrent: false }
     const f = world();
     for (const args of [null, [], ["--url"], ["/one", "/two"], [5]])
       expect(await runImageLayerCommand(args, f.verifier.verify)).toHaveProperty("exitCode", 2);
-    expect(await runImageLayerCommand([f.destination], f.verifier.verify)).toHaveProperty(
+    const plain = world();
+    expect(await runImageLayerCommand([plain.destination], plain.verifier.verify)).toHaveProperty(
+      "exitCode",
+      1,
+    );
+    expect(await runImageLayerCommand([f.destination], f.verifier.verifyArchive)).toHaveProperty(
       "exitCode",
       0,
     );

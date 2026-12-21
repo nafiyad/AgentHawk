@@ -4,7 +4,29 @@ Date: 2026-08-20
 
 ## Current state
 
-### Active slice: measure fixed OCI diff IDs (ADR 0026)
+### Active slice: fixed OCI base archive (ADR 0026)
+
+Extend the hosted layer command with fixture-image-archive.mjs and focused
+tests. Keep the eight freshly measured compressed snapshots in private memory
+(409,613,156 bytes total). Only after final layer checks, write one exclusive
+0600 base.tar under the private root. Serialize twelve regular files in ustar
+format with four generated documents of at most 8 KiB each, eight opaque blobs
+and a 410,000,000 byte archive cap. Cap combined file content at 819,613,156
+bytes. Share the existing 262,144 operation, 64 KiB transfer, 20-minute verifier
+and 30-minute job limits. Sync, close, reopen and independently check headers,
+metadata, ordered blob digests, padding, two end blocks, EOF and whole-file
+digest. Recheck inventory and identities. Preserve first failure and uncertain
+closure precedence. Leave partial output to disposable host teardown.
+
+Require adversarial offline mutation, short I/O, cancellation and closure tests
+plus successful hosted readback. No loader, extraction, publication or launch.
+Revert the archive extension to restore the previous hosted measurement.
+
+### Delivered slice: measure fixed OCI diff IDs (ADR 0026)
+
+PR #68 merged as 905a608 after independent approval of a029cbb. All seven
+checks passed before and after merge. Both hosted runs matched eight diff IDs
+over 409,613,156 compressed and 1,161,124,352 uncompressed bytes.
 
 Extend the hosted ADR 0025 final reread in verify-fixture-image-layers.mjs.
 Use only private matched configuration and eight verified compressed snapshots,
